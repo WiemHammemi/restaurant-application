@@ -1,20 +1,20 @@
 <?php
 /**
- * Fichier de fonctions utilitaires
+ * Fichier de fonctions et classes globales
  * Restaurant M&S
  */
 
 require_once __DIR__ . '/../config/config.php';
 
-/**
- * Classe User - Gestion des utilisateurs
- */
+// ============================================================================
+// CLASSE USER - Gestion des utilisateurs
+// ============================================================================
+
 class User {
-    
     /**
      * Créer un nouvel utilisateur
      */
-    public static function create($name, $email, $password, $phone = '') {
+    public static function create($name, $email, $password, $phone = '', $role = 'customer') {
         try {
             $db = getDB();
             
@@ -22,63 +22,73 @@ class User {
             $stmt = $db->prepare("SELECT id FROM users WHERE email = ?");
             $stmt->execute([$email]);
             if ($stmt->fetch()) {
-                return ['success' => false, 'message' => 'Un compte avec cet email existe déjà'];
+                return ['success' => false, 'message' => 'Cet email est déjà utilisé'];
             }
             
-            // Hasher le mot de passe
+            // Hacher le mot de passe
             $hashedPassword = password_hash($password, HASH_ALGORITHM);
             
             // Insérer l'utilisateur
             $stmt = $db->prepare("
-                INSERT INTO users (name, email, password, phone, points)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO users (name, email, password, phone, role, points, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, NOW())
             ");
-            $stmt->execute([$name, $email, $hashedPassword, $phone, WELCOME_POINTS]);
+            $stmt->execute([$name, $email, $hashedPassword, $phone, $role, WELCOME_POINTS]);
             
             $userId = $db->lastInsertId();
             
-            return ['success' => true, 'user_id' => $userId, 'message' => 'Compte créé avec succès'];
+            // Logger l'activité
+            logActivity($userId, 'user_registered', "Nouvel utilisateur: $name ($email)");
             
+            return [
+                'success' => true,
+                'message' => 'Inscription réussie!',
+                'user_id' => $userId
+            ];
         } catch (PDOException $e) {
             error_log("Erreur lors de la création de l'utilisateur: " . $e->getMessage());
-            return ['success' => false, 'message' => 'Une erreur est survenue'];
+            return ['success' => false, 'message' => 'Une erreur est survenue lors de l\'inscription'];
         }
     }
     
     /**
-     * Authentifier un utilisateur
+     * Connexion utilisateur
      */
     public static function login($email, $password) {
         try {
             $db = getDB();
-            $stmt = $db->prepare("
-                SELECT id, name, email, password, phone, points, is_admin, is_chef, is_delivery
-                FROM users 
-                WHERE email = ? AND status = 'active'
-            ");
+            $stmt = $db->prepare("SELECT * FROM users WHERE email = ?");
             $stmt->execute([$email]);
             $user = $stmt->fetch();
             
-            if ($user && password_verify($password, $user['password'])) {
-                // Mettre à jour la dernière connexion
-                $updateStmt = $db->prepare("UPDATE users SET last_login = NOW() WHERE id = ?");
-                $updateStmt->execute([$user['id']]);
-                
-                // Créer la session
-                $_SESSION['user_id'] = $user['id'];
-                $_SESSION['user_name'] = $user['name'];
-                $_SESSION['user_email'] = $user['email'];
-                $_SESSION['user_points'] = $user['points'];
-                $_SESSION['is_admin'] = (bool)$user['is_admin'];
-                $_SESSION['is_chef'] = (bool)$user['is_chef'];
-                $_SESSION['is_delivery'] = (bool)$user['is_delivery'];
-                
-                unset($user['password']);
-                return ['success' => true, 'user' => $user, 'message' => 'Connexion réussie'];
+            if (!$user || !password_verify($password, $user['password'])) {
+                return ['success' => false, 'message' => 'Email ou mot de passe incorrect'];
             }
             
-            return ['success' => false, 'message' => 'Email ou mot de passe incorrect'];
+            // Mettre à jour la date de dernière connexion
+            $stmt = $db->prepare("UPDATE users SET last_login = NOW() WHERE id = ?");
+            $stmt->execute([$user['id']]);
             
+            // Créer la session
+            $_SESSION['user_id'] = $user['id'];
+            $_SESSION['user_name'] = $user['name'];
+            $_SESSION['user_email'] = $user['email'];
+            $_SESSION['user_points'] = $user['points'];
+            $_SESSION['is_admin'] = ($user['role'] === 'admin');
+            $_SESSION['is_chef'] = ($user['role'] === 'chef');
+            $_SESSION['is_delivery'] = ($user['role'] === 'delivery');
+            
+            // Logger l'activité
+            logActivity($user['id'], 'user_login', 'Connexion réussie');
+            
+            // Retourner les infos utilisateur (sans le mot de passe)
+            unset($user['password']);
+            
+            return [
+                'success' => true,
+                'message' => 'Connexion réussie!',
+                'user' => $user
+            ];
         } catch (PDOException $e) {
             error_log("Erreur lors de la connexion: " . $e->getMessage());
             return ['success' => false, 'message' => 'Une erreur est survenue'];
@@ -86,24 +96,24 @@ class User {
     }
     
     /**
-     * Déconnecter un utilisateur
+     * Déconnexion utilisateur
      */
     public static function logout() {
+        if (isset($_SESSION['user_id'])) {
+            logActivity($_SESSION['user_id'], 'user_logout', 'Déconnexion');
+        }
+        
         session_destroy();
         return ['success' => true, 'message' => 'Déconnexion réussie'];
     }
     
     /**
-     * Obtenir les informations d'un utilisateur
+     * Obtenir un utilisateur par ID
      */
     public static function getById($userId) {
         try {
             $db = getDB();
-            $stmt = $db->prepare("
-                SELECT id, name, email, phone, points, orders_count, join_date, last_login
-                FROM users 
-                WHERE id = ?
-            ");
+            $stmt = $db->prepare("SELECT id, name, email, phone, role, points, created_at, last_login FROM users WHERE id = ?");
             $stmt->execute([$userId]);
             return $stmt->fetch();
         } catch (PDOException $e) {
@@ -113,27 +123,69 @@ class User {
     }
     
     /**
-     * Mettre à jour les points d'un utilisateur
+     * Mettre à jour les points
      */
-    public static function addPoints($userId, $points) {
+    public static function updatePoints($userId, $points) {
         try {
             $db = getDB();
             $stmt = $db->prepare("UPDATE users SET points = points + ? WHERE id = ?");
             return $stmt->execute([$points, $userId]);
         } catch (PDOException $e) {
-            error_log("Erreur lors de l'ajout de points: " . $e->getMessage());
+            error_log("Erreur lors de la mise à jour des points: " . $e->getMessage());
             return false;
         }
     }
 }
 
-/**
- * Classe Product - Gestion des produits
- */
-class Product {
+// ============================================================================
+// CLASSE CATEGORY - Gestion des catégories
+// ============================================================================
+
+class Category {
+    /**
+     * Obtenir toutes les catégories
+     */
+    public static function getAll() {
+        try {
+            $db = getDB();
+            $stmt = $db->query("
+                SELECT c.*, COUNT(p.id) as product_count
+                FROM categories c
+                LEFT JOIN products p ON c.id = p.category_id AND p.is_available = 1
+                WHERE c.is_active = 1
+                GROUP BY c.id
+                ORDER BY c.display_order ASC
+            ");
+            return $stmt->fetchAll();
+        } catch (PDOException $e) {
+            error_log("Erreur lors de la récupération des catégories: " . $e->getMessage());
+            return [];
+        }
+    }
     
     /**
-     * Obtenir tous les produits disponibles
+     * Obtenir une catégorie par slug
+     */
+    public static function getBySlug($slug) {
+        try {
+            $db = getDB();
+            $stmt = $db->prepare("SELECT * FROM categories WHERE slug = ? AND is_active = 1");
+            $stmt->execute([$slug]);
+            return $stmt->fetch();
+        } catch (PDOException $e) {
+            error_log("Erreur lors de la récupération de la catégorie: " . $e->getMessage());
+            return null;
+        }
+    }
+}
+
+// ============================================================================
+// CLASSE PRODUCT - Gestion des produits
+// ============================================================================
+
+class Product {
+    /**
+     * Obtenir tous les produits (avec filtre catégorie optionnel)
      */
     public static function getAll($categorySlug = null) {
         try {
@@ -144,7 +196,7 @@ class Product {
                     SELECT p.*, c.name as category_name, c.slug as category_slug
                     FROM products p
                     INNER JOIN categories c ON p.category_id = c.id
-                    WHERE p.is_available = 1 AND c.slug = ?
+                    WHERE c.slug = ? AND p.is_available = 1
                     ORDER BY p.is_popular DESC, p.name ASC
                 ");
                 $stmt->execute([$categorySlug]);
@@ -166,13 +218,13 @@ class Product {
     }
     
     /**
-     * Obtenir un produit par son ID
+     * Obtenir un produit par ID
      */
     public static function getById($productId) {
         try {
             $db = getDB();
             $stmt = $db->prepare("
-                SELECT p.*, c.name as category_name
+                SELECT p.*, c.name as category_name, c.slug as category_slug
                 FROM products p
                 INNER JOIN categories c ON p.category_id = c.id
                 WHERE p.id = ?
@@ -186,7 +238,7 @@ class Product {
     }
     
     /**
-     * Incrémenter le compteur de vues d'un produit
+     * Incrémenter le compteur de vues
      */
     public static function incrementViewers($productId) {
         try {
@@ -200,35 +252,111 @@ class Product {
     }
 }
 
-/**
- * Classe Category - Gestion des catégories
- */
-class Category {
+// ============================================================================
+// CLASSE CART - Gestion du panier (Session)
+// ============================================================================
+
+class Cart {
+    /**
+     * Obtenir les articles du panier
+     */
+    public static function getItems() {
+        if (!isset($_SESSION['cart'])) {
+            $_SESSION['cart'] = [];
+        }
+        
+        $cart = [];
+        foreach ($_SESSION['cart'] as $productId => $quantity) {
+            $product = Product::getById($productId);
+            if ($product && $product['is_available']) {
+                $cart[$productId] = [
+                    'product_id' => $product['id'],
+                    'name' => $product['name'],
+                    'price' => $product['price'],
+                    'quantity' => $quantity,
+                    'icon' => $product['icon'],
+                    'image_url' => $product['image_url'],
+                    'subtotal' => $product['price'] * $quantity
+                ];
+            }
+        }
+        
+        return $cart;
+    }
     
     /**
-     * Obtenir toutes les catégories actives
+     * Ajouter un article au panier
      */
-    public static function getAll() {
-        try {
-            $db = getDB();
-            $stmt = $db->query("
-                SELECT * FROM categories 
-                WHERE is_active = 1 
-                ORDER BY display_order ASC
-            ");
-            return $stmt->fetchAll();
-        } catch (PDOException $e) {
-            error_log("Erreur lors de la récupération des catégories: " . $e->getMessage());
-            return [];
+    public static function addItem($productId, $quantity = 1) {
+        if (!isset($_SESSION['cart'])) {
+            $_SESSION['cart'] = [];
         }
+        
+        $product = Product::getById($productId);
+        if (!$product || !$product['is_available']) {
+            return ['success' => false, 'message' => 'Produit non disponible'];
+        }
+        
+        if (isset($_SESSION['cart'][$productId])) {
+            $_SESSION['cart'][$productId] += $quantity;
+        } else {
+            $_SESSION['cart'][$productId] = $quantity;
+        }
+        
+        return [
+            'success' => true,
+            'message' => 'Produit ajouté au panier',
+            'cart' => self::getItems()
+        ];
+    }
+    
+    /**
+     * Mettre à jour la quantité d'un article
+     */
+    public static function updateQuantity($productId, $quantity) {
+        if (!isset($_SESSION['cart'])) {
+            $_SESSION['cart'] = [];
+        }
+        
+        if ($quantity <= 0) {
+            unset($_SESSION['cart'][$productId]);
+        } else {
+            $_SESSION['cart'][$productId] = $quantity;
+        }
+        
+        return [
+            'success' => true,
+            'message' => 'Panier mis à jour',
+            'cart' => self::getItems()
+        ];
+    }
+    
+    /**
+     * Vider le panier
+     */
+    public static function clear() {
+        $_SESSION['cart'] = [];
+        return ['success' => true, 'message' => 'Panier vidé'];
+    }
+    
+    /**
+     * Obtenir le total du panier
+     */
+    public static function getTotal() {
+        $items = self::getItems();
+        $total = 0;
+        foreach ($items as $item) {
+            $total += $item['subtotal'];
+        }
+        return $total;
     }
 }
 
-/**
- * Classe Order - Gestion des commandes
- */
+// ============================================================================
+// CLASSE ORDER - Gestion des commandes
+// ============================================================================
+
 class Order {
-    
     /**
      * Créer une nouvelle commande
      */
@@ -237,20 +365,16 @@ class Order {
             $db = getDB();
             $db->beginTransaction();
             
-            // Calculer les totaux
+            // Calculer les montants
             $subtotal = 0;
             foreach ($items as $item) {
-                $product = Product::getById($item['id']);
-                if ($product) {
-                    $subtotal += $product['price'] * $item['quantity'];
-                }
+                $subtotal += $item['subtotal'];
             }
             
-            // Calculer les frais de livraison
             $shippingCost = calculateShippingCost($subtotal, $location['city']);
+            $discount = 0;
             
             // Appliquer les promotions si applicable
-            $discount = 0;
             if ($subtotal >= 200) {
                 $discount = 6; // Boisson gratuite
             }
@@ -263,92 +387,86 @@ class Order {
             // Insérer la commande
             $stmt = $db->prepare("
                 INSERT INTO orders (
-                    order_number, user_id, subtotal, shipping_cost, discount, total,
-                    payment_method, delivery_name, delivery_phone, delivery_city,
-                    delivery_address, delivery_lat, delivery_lng, delivery_instructions
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    order_number, user_id, delivery_name, delivery_phone, 
+                    delivery_address, delivery_city, delivery_location_lat, 
+                    delivery_location_lng, items, payment_method, subtotal, 
+                    shipping_cost, discount, total_amount, status, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', NOW())
             ");
             
             $stmt->execute([
                 $orderNumber,
                 $userId,
+                $location['deliveryName'],
+                $location['deliveryPhone'],
+                $location['deliveryAddress'],
+                $location['city'],
+                $location['lat'] ?? null,
+                $location['lng'] ?? null,
+                json_encode(array_values($items)),
+                $paymentMethod,
                 $subtotal,
                 $shippingCost,
                 $discount,
-                $total,
-                $paymentMethod,
-                $location['deliveryName'],
-                $location['deliveryPhone'],
-                $location['city'],
-                $location['address'],
-                $location['lat'],
-                $location['lng'],
-                $location['instructions']
+                $total
             ]);
             
             $orderId = $db->lastInsertId();
             
-            // Insérer les articles de la commande
+            // Ajouter l'historique de suivi
             $stmt = $db->prepare("
-                INSERT INTO order_items (order_id, product_id, product_name, product_price, quantity, subtotal)
-                VALUES (?, ?, ?, ?, ?, ?)
+                INSERT INTO order_tracking (order_id, status, notes, created_by, created_at)
+                VALUES (?, 'pending', 'Commande créée', ?, NOW())
             ");
+            $stmt->execute([$orderId, $userId]);
             
-            foreach ($items as $item) {
-                $product = Product::getById($item['id']);
-                if ($product) {
-                    $itemSubtotal = $product['price'] * $item['quantity'];
-                    $stmt->execute([
-                        $orderId,
-                        $product['id'],
-                        $product['name'],
-                        $product['price'],
-                        $item['quantity'],
-                        $itemSubtotal
-                    ]);
-                }
-            }
-            
-            // Créer une notification pour les chefs
-            sendNotification(null, $orderId, 'new_order', 'Nouvelle commande', "Commande $orderNumber reçue");
+            // Envoyer notification
+            sendNotification(null, $orderId, 'order_pending', 
+                'Nouvelle commande', 
+                "Nouvelle commande $orderNumber"
+            );
             
             $db->commit();
             
+            // Logger l'activité
+            logActivity($userId, 'order_created', "Commande $orderNumber créée");
+            
             return [
                 'success' => true,
+                'message' => 'Commande créée avec succès!',
                 'order_id' => $orderId,
-                'order_number' => $orderNumber,
-                'total' => $total,
-                'message' => 'Commande créée avec succès'
+                'order_number' => $orderNumber
             ];
-            
         } catch (PDOException $e) {
-            $db->rollBack();
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
             error_log("Erreur lors de la création de la commande: " . $e->getMessage());
             return ['success' => false, 'message' => 'Une erreur est survenue'];
         }
     }
     
     /**
-     * Obtenir une commande par son ID
+     * Obtenir une commande par ID
      */
     public static function getById($orderId) {
         try {
             $db = getDB();
             $stmt = $db->prepare("
-                SELECT o.*, u.name as user_name, u.email as user_email
+                SELECT o.*, u.name as user_name, u.email as user_email,
+                       d.name as delivery_person_name
                 FROM orders o
                 INNER JOIN users u ON o.user_id = u.id
+                LEFT JOIN users d ON o.delivery_person_id = d.id
                 WHERE o.id = ?
             ");
             $stmt->execute([$orderId]);
             $order = $stmt->fetch();
             
             if ($order) {
-                // Récupérer les articles de la commande
-                $stmt = $db->prepare("SELECT * FROM order_items WHERE order_id = ?");
-                $stmt->execute([$orderId]);
-                $order['items'] = $stmt->fetchAll();
+                // Compter les articles
+                $items = json_decode($order['items'], true);
+                $order['items_count'] = count($items);
             }
             
             return $order;
@@ -359,15 +477,17 @@ class Order {
     }
     
     /**
-     * Obtenir les commandes d'un utilisateur
+     * Obtenir les commandes par utilisateur
      */
     public static function getByUserId($userId, $limit = 10) {
         try {
             $db = getDB();
             $stmt = $db->prepare("
-                SELECT * FROM orders 
-                WHERE user_id = ? 
-                ORDER BY created_at DESC 
+                SELECT o.*, 
+                       LENGTH(o.items) - LENGTH(REPLACE(o.items, '{', '')) as items_count
+                FROM orders o
+                WHERE o.user_id = ?
+                ORDER BY o.created_at DESC
                 LIMIT ?
             ");
             $stmt->execute([$userId, $limit]);
@@ -379,75 +499,16 @@ class Order {
     }
     
     /**
-     * Mettre à jour le statut d'une commande
+     * Obtenir toutes les commandes (admin/chef/delivery)
      */
-    public static function updateStatus($orderId, $status, $userId = null) {
-        try {
-            $db = getDB();
-            
-            // Colonnes de timestamp à mettre à jour selon le statut
-            $timestampField = null;
-            switch ($status) {
-                case 'accepted':
-                    $timestampField = 'accepted_at';
-                    break;
-                case 'preparing':
-                    $timestampField = 'preparing_at';
-                    break;
-                case 'ready':
-                    $timestampField = 'ready_at';
-                    break;
-                case 'picked_up':
-                    $timestampField = 'picked_up_at';
-                    break;
-                case 'delivered':
-                    $timestampField = 'delivered_at';
-                    break;
-            }
-            
-            if ($timestampField) {
-                $stmt = $db->prepare("
-                    UPDATE orders 
-                    SET status = ?, $timestampField = NOW() 
-                    WHERE id = ?
-                ");
-            } else {
-                $stmt = $db->prepare("UPDATE orders SET status = ? WHERE id = ?");
-            }
-            
-            $stmt->execute([$status, $orderId]);
-            
-            // Envoyer une notification à l'utilisateur
-            $order = self::getById($orderId);
-            if ($order) {
-                $statusLabel = ORDER_STATUSES[$status] ?? $status;
-                sendNotification(
-                    $order['user_id'],
-                    $orderId,
-                    "order_$status",
-                    "Commande {$order['order_number']}",
-                    "Votre commande est maintenant: $statusLabel"
-                );
-            }
-            
-            return ['success' => true, 'message' => 'Statut mis à jour'];
-            
-        } catch (PDOException $e) {
-            error_log("Erreur lors de la mise à jour du statut: " . $e->getMessage());
-            return ['success' => false, 'message' => 'Une erreur est survenue'];
-        }
-    }
-    
-    /**
-     * Obtenir toutes les commandes (pour admin/chef)
-     */
-    public static function getAll($status = null, $limit = 50) {
+    public static function getAll($status = '', $limit = 50) {
         try {
             $db = getDB();
             
             if ($status) {
                 $stmt = $db->prepare("
-                    SELECT o.*, u.name as user_name
+                    SELECT o.*, u.name as user_name,
+                           LENGTH(o.items) - LENGTH(REPLACE(o.items, '{', '')) as items_count
                     FROM orders o
                     INNER JOIN users u ON o.user_id = u.id
                     WHERE o.status = ?
@@ -457,7 +518,8 @@ class Order {
                 $stmt->execute([$status, $limit]);
             } else {
                 $stmt = $db->prepare("
-                    SELECT o.*, u.name as user_name
+                    SELECT o.*, u.name as user_name,
+                           LENGTH(o.items) - LENGTH(REPLACE(o.items, '{', '')) as items_count
                     FROM orders o
                     INNER JOIN users u ON o.user_id = u.id
                     ORDER BY o.created_at DESC
@@ -472,84 +534,72 @@ class Order {
             return [];
         }
     }
+    
+    /**
+     * Mettre à jour le statut d'une commande
+     */
+    public static function updateStatus($orderId, $status, $userId = null) {
+        try {
+            $db = getDB();
+            $db->beginTransaction();
+            
+            // Mettre à jour le statut
+            $stmt = $db->prepare("UPDATE orders SET status = ?, updated_at = NOW() WHERE id = ?");
+            $stmt->execute([$status, $orderId]);
+            
+            // Si le statut est "picked_up", assigner le livreur
+            if ($status === 'picked_up' && $userId) {
+                $stmt = $db->prepare("UPDATE orders SET delivery_person_id = ? WHERE id = ?");
+                $stmt->execute([$userId, $orderId]);
+            }
+            
+            // Si le statut est "delivered", enregistrer la date
+            if ($status === 'delivered') {
+                $stmt = $db->prepare("UPDATE orders SET delivered_at = NOW() WHERE id = ?");
+                $stmt->execute([$orderId]);
+            }
+            
+            // Ajouter l'historique de suivi
+            $stmt = $db->prepare("
+                INSERT INTO order_tracking (order_id, status, created_by, created_at)
+                VALUES (?, ?, ?, NOW())
+            ");
+            $stmt->execute([$orderId, $status, $userId]);
+            
+            // Récupérer la commande pour les notifications
+            $order = self::getById($orderId);
+            
+            // Envoyer notification au client
+            sendNotification($order['user_id'], $orderId, "order_$status", 
+                ORDER_STATUSES[$status], 
+                "Votre commande {$order['order_number']} est maintenant: " . ORDER_STATUSES[$status]
+            );
+            
+            $db->commit();
+            
+            return [
+                'success' => true,
+                'message' => 'Statut mis à jour'
+            ];
+        } catch (PDOException $e) {
+            if ($db->inTransaction()) {
+                $db->rollBack();
+            }
+            error_log("Erreur lors de la mise à jour du statut: " . $e->getMessage());
+            return ['success' => false, 'message' => 'Une erreur est survenue'];
+        }
+    }
 }
 
-/**
- * Classe Cart - Gestion du panier
- */
-class Cart {
-    
-    /**
-     * Ajouter un article au panier
-     */
-    public static function addItem($productId, $quantity = 1) {
-        if (!isset($_SESSION['cart'])) {
-            $_SESSION['cart'] = [];
-        }
-        
-        $product = Product::getById($productId);
-        if (!$product) {
-            return ['success' => false, 'message' => 'Produit non trouvé'];
-        }
-        
-        if (isset($_SESSION['cart'][$productId])) {
-            $_SESSION['cart'][$productId]['quantity'] += $quantity;
-        } else {
-            $_SESSION['cart'][$productId] = [
-                'id' => $product['id'],
-                'name' => $product['name'],
-                'price' => $product['price'],
-                'icon' => $product['icon'],
-                'quantity' => $quantity
-            ];
-        }
-        
-        return ['success' => true, 'cart' => $_SESSION['cart'], 'message' => 'Article ajouté au panier'];
-    }
-    
-    /**
-     * Mettre à jour la quantité d'un article
-     */
-    public static function updateQuantity($productId, $quantity) {
-        if (!isset($_SESSION['cart'][$productId])) {
-            return ['success' => false, 'message' => 'Article non trouvé dans le panier'];
-        }
-        
-        if ($quantity <= 0) {
-            unset($_SESSION['cart'][$productId]);
-        } else {
-            $_SESSION['cart'][$productId]['quantity'] = $quantity;
-        }
-        
-        return ['success' => true, 'cart' => $_SESSION['cart'], 'message' => 'Panier mis à jour'];
-    }
-    
-    /**
-     * Vider le panier
-     */
-    public static function clear() {
-        $_SESSION['cart'] = [];
-        return ['success' => true, 'message' => 'Panier vidé'];
-    }
-    
-    /**
-     * Obtenir le contenu du panier
-     */
-    public static function getItems() {
-        return $_SESSION['cart'] ?? [];
-    }
-    
-    /**
-     * Calculer le total du panier
-     */
-    public static function getTotal() {
-        $total = 0;
-        if (isset($_SESSION['cart'])) {
-            foreach ($_SESSION['cart'] as $item) {
-                $total += $item['price'] * $item['quantity'];
-            }
-        }
-        return $total;
+// ============================================================================
+// FONCTION REQUIRE DELIVERY
+// ============================================================================
+
+function requireDelivery() {
+    requireLogin();
+    if (!isDelivery()) {
+        header('Location: ' . SITE_URL . '/index.php');
+        exit;
     }
 }
 ?>
