@@ -45,13 +45,14 @@ $pageTitle = "Accueil - " . SITE_NAME;
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     
     <!-- Styles personnalisés -->
-    <link rel="stylesheet" href="<?php echo ASSETS_URL; ?>/css/admin.css">
-    <link rel="stylesheet" href="<?php echo ASSETS_URL; ?>/css/modal.css">
-    <link rel="stylesheet" href="<?php echo ASSETS_URL; ?>/css/cart.css">
-    <link rel="stylesheet" href="<?php echo ASSETS_URL; ?>/css/header.css">
-    <link rel="stylesheet" href="<?php echo ASSETS_URL; ?>/css/notifications.css">
     <link rel="stylesheet" href="<?php echo ASSETS_URL; ?>/css/style.css">
-
+    <link rel="stylesheet" href="<?php echo ASSETS_URL; ?>/css/header.css">
+    <link rel="stylesheet" href="<?php echo ASSETS_URL; ?>/css/cart.css">
+    <link rel="stylesheet" href="<?php echo ASSETS_URL; ?>/css/modal.css">
+    <link rel="stylesheet" href="<?php echo ASSETS_URL; ?>/css/notifications.css">
+    <link rel="stylesheet" href="<?php echo ASSETS_URL; ?>/css/admin.css">
+    <link rel="stylesheet" href="<?php echo ASSETS_URL; ?>/css/footer.css">
+    
         
     <!-- Google Maps API -->
     <script src="https://maps.googleapis.com/maps/api/js?key=<?php echo GOOGLE_MAPS_API_KEY; ?>&libraries=places"></script>
@@ -279,17 +280,16 @@ $pageTitle = "Accueil - " . SITE_NAME;
 </footer>
 
 <!-- Scripts -->
-<script src="<?php echo ASSETS_URL; ?>/js/config.js"></script>
-<script src="<?php echo ASSETS_URL; ?>/js/data.js"></script>
-<script src="<?php echo ASSETS_URL; ?>/js/auth.js"></script>
-<script src="<?php echo ASSETS_URL; ?>/js/cart.js"></script>
-<script src="<?php echo ASSETS_URL; ?>/js/location.js"></script>
-<script src="<?php echo ASSETS_URL; ?>/js/payment.js"></script>
-<script src="<?php echo ASSETS_URL; ?>/js/tracking.js"></script>
-<script src="<?php echo ASSETS_URL; ?>/js/notifications.js"></script>
-<script src="<?php echo ASSETS_URL; ?>/js/admin.js"></script>
-<script src="<?php echo ASSETS_URL; ?>/js/main.js"></script>
-<script>
+    <script src="<?php echo ASSETS_URL; ?>/js/config.js"></script>
+    <script src="<?php echo ASSETS_URL; ?>/js/auth.js"></script>
+    <script src="<?php echo ASSETS_URL; ?>/js/cart.js"></script>
+    <script src="<?php echo ASSETS_URL; ?>/js/location.js"></script>
+    <script src="<?php echo ASSETS_URL; ?>/js/payment.js"></script>
+    <script src="<?php echo ASSETS_URL; ?>/js/tracking.js"></script>
+    <script src="<?php echo ASSETS_URL; ?>/js/notifications.js"></script>
+    <script src="<?php echo ASSETS_URL; ?>/js/admin.js"></script>
+    <script src="<?php echo ASSETS_URL; ?>/js/main.js"></script>
+    <script>
     // Initialiser l'application
     document.addEventListener('DOMContentLoaded', function() {
         checkAuthStatus();
