@@ -50,69 +50,15 @@ $pageTitle = "Accueil - " . SITE_NAME;
     <link rel="stylesheet" href="<?php echo ASSETS_URL; ?>/css/cart.css">
     <link rel="stylesheet" href="<?php echo ASSETS_URL; ?>/css/modal.css">
     <link rel="stylesheet" href="<?php echo ASSETS_URL; ?>/css/notifications.css">
-    <link rel="stylesheet" href="<?php echo ASSETS_URL; ?>/css/admin.css">
     <link rel="stylesheet" href="<?php echo ASSETS_URL; ?>/css/footer.css">
     
-        
     <!-- Google Maps API -->
     <script src="https://maps.googleapis.com/maps/api/js?key=<?php echo GOOGLE_MAPS_API_KEY; ?>&libraries=places"></script>
 </head>
 <body>
 
 <!-- Header -->
-<header class="main-header">
-    <div class="header-container">
-        <div class="logo">
-            <i class="fas fa-utensils"></i>
-            <span><?php echo SITE_NAME; ?></span>
-        </div>
-        
-        <nav class="main-nav">
-            <a href="index.php" class="nav-link active">Accueil</a>
-            <a href="menu.php" class="nav-link">Menu</a>
-            <a href="#" class="nav-link">Promotions</a>
-            <a href="#" class="nav-link">Contact</a>
-        </nav>
-        
-        <div class="header-actions">
-            <div class="location-info" onclick="openLocationModal()">
-                <i class="fas fa-map-marker-alt"></i>
-                <span id="currentLocation">Tunis</span>
-            </div>
-            
-            <?php if (isLoggedIn()): ?>
-                <div class="user-menu">
-                    <div class="user-avatar">
-                        <?php echo strtoupper(substr($_SESSION['user_name'], 0, 1)); ?>
-                    </div>
-                    <div class="user-dropdown">
-                        <a href="profile.php"><i class="fas fa-user"></i> Mon Profil</a>
-                        <a href="orders.php"><i class="fas fa-receipt"></i> Mes Commandes</a>
-                        <?php if (isAdmin()): ?>
-                            <a href="admin/"><i class="fas fa-cog"></i> Administration</a>
-                        <?php endif; ?>
-                        <?php if (isChef()): ?>
-                            <a href="chef/"><i class="fas fa-hat-chef"></i> Espace Chef</a>
-                        <?php endif; ?>
-                        <?php if (isDelivery()): ?>
-                            <a href="delivery/"><i class="fas fa-truck"></i> Livraisons</a>
-                        <?php endif; ?>
-                        <a href="#" onclick="logout()"><i class="fas fa-sign-out-alt"></i> Déconnexion</a>
-                    </div>
-                </div>
-            <?php else: ?>
-                <button class="btn btn-primary" onclick="openLoginModal()">
-                    <i class="fas fa-user"></i> Connexion
-                </button>
-            <?php endif; ?>
-            
-            <button class="cart-btn" onclick="openCart()">
-                <i class="fas fa-shopping-cart"></i>
-                <span class="cart-badge" id="cartCount">0</span>
-            </button>
-        </div>
-    </div>
-</header>
+<?php include __DIR__ . '/includes/header.php'; ?>
 
 <!-- Bannière Promotion -->
 <?php if ($activePromotion): ?>
@@ -236,65 +182,25 @@ $pageTitle = "Accueil - " . SITE_NAME;
 </section>
 
 <!-- Footer -->
-<footer class="main-footer">
-    <div class="container">
-        <div class="footer-content">
-            <div class="footer-section">
-                <h4>À Propos</h4>
-                <ul>
-                    <li><a href="#">Notre Histoire</a></li>
-                    <li><a href="#">Notre Équipe</a></li>
-                    <li><a href="#">Carrières</a></li>
-                </ul>
-            </div>
-            <div class="footer-section">
-                <h4>Service Client</h4>
-                <ul>
-                    <li><a href="#">FAQ</a></li>
-                    <li><a href="#">Livraison</a></li>
-                    <li><a href="#">Retours</a></li>
-                    <li><a href="#">Contact</a></li>
-                </ul>
-            </div>
-            <div class="footer-section">
-                <h4>Légal</h4>
-                <ul>
-                    <li><a href="#">Mentions Légales</a></li>
-                    <li><a href="#">CGV</a></li>
-                    <li><a href="#">Confidentialité</a></li>
-                </ul>
-            </div>
-            <div class="footer-section">
-                <h4>Suivez-nous</h4>
-                <div class="social-links">
-                    <a href="#"><i class="fab fa-facebook"></i></a>
-                    <a href="#"><i class="fab fa-instagram"></i></a>
-                    <a href="#"><i class="fab fa-twitter"></i></a>
-                </div>
-            </div>
-        </div>
-        <div class="footer-bottom">
-            <p>&copy; 2025 <?php echo SITE_NAME; ?>. Tous droits réservés.</p>
-        </div>
-    </div>
-</footer>
+<?php include __DIR__ . '/includes/footer.php'; ?>
 
 <!-- Scripts -->
-    <script src="<?php echo ASSETS_URL; ?>/js/config.js"></script>
-    <script src="<?php echo ASSETS_URL; ?>/js/auth.js"></script>
-    <script src="<?php echo ASSETS_URL; ?>/js/cart.js"></script>
-    <script src="<?php echo ASSETS_URL; ?>/js/location.js"></script>
-    <script src="<?php echo ASSETS_URL; ?>/js/payment.js"></script>
-    <script src="<?php echo ASSETS_URL; ?>/js/tracking.js"></script>
-    <script src="<?php echo ASSETS_URL; ?>/js/notifications.js"></script>
-    <script src="<?php echo ASSETS_URL; ?>/js/admin.js"></script>
-    <script src="<?php echo ASSETS_URL; ?>/js/main.js"></script>
-    <script>
-    // Initialiser l'application
-    document.addEventListener('DOMContentLoaded', function() {
-        checkAuthStatus();
-        updateCartDisplay();
-    });
+<script src="<?php echo ASSETS_URL; ?>/js/config.js"></script>
+<script src="<?php echo ASSETS_URL; ?>/js/api.js"></script>
+<script src="<?php echo ASSETS_URL; ?>/js/auth.js"></script>
+<script src="<?php echo ASSETS_URL; ?>/js/cart.js"></script>
+<script src="<?php echo ASSETS_URL; ?>/js/location.js"></script>
+<script src="<?php echo ASSETS_URL; ?>/js/payment.js"></script>
+<script src="<?php echo ASSETS_URL; ?>/js/tracking.js"></script>
+<script src="<?php echo ASSETS_URL; ?>/js/notifications.js"></script>
+<script src="<?php echo ASSETS_URL; ?>/js/main.js"></script>
+
+<script>
+// Initialiser l'application
+document.addEventListener('DOMContentLoaded', function() {
+    checkAuthStatus();
+    updateCartDisplay();
+});
 </script>
 
 </body>

@@ -12,6 +12,8 @@ if (session_status() === PHP_SESSION_NONE) {
 // Inclure la configuration de la base de données
 require_once __DIR__ . '/database.php';
 
+define('GOOGLE_MAPS_API_KEY', '2b496d735641fb82dd4839117cac314fab8962cb9b948f76d12f618a3d6c2dcc');
+
 // Configuration du site
 define('SITE_NAME', 'Restaurant M&S');
 define('SITE_URL', 'http://localhost/restaurant-application');
@@ -83,8 +85,6 @@ define('HASH_ALGORITHM', PASSWORD_DEFAULT);
 define('SESSION_LIFETIME', 7200); // 2 heures
 define('CSRF_TOKEN_LENGTH', 32);
 
-// Configuration de l'API Google Maps (à remplacer par votre clé)
-define('GOOGLE_MAPS_API_KEY', 'AIzaSyC5uKcX1V3Q4q3q7q8q9q0q1q2q3q4q5q6');
 
 // Configuration des notifications
 define('NOTIFICATION_TYPES', [
