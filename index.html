@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Restaurant M&S - Commande en Ligne</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Styles -->
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/header.css">
+    <link rel="stylesheet" href="css/cart.css">
+    <link rel="stylesheet" href="css/modal.css">
+    <link rel="stylesheet" href="css/notifications.css">
+    <link rel="stylesheet" href="css/admin.css">
+    
+    <!-- Google Maps API -->
+    <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyC5uKcX1V3Q4q3q7q8q9q0q1q2q3q4q5q6&libraries=places&callback=initMap" async defer></script>
+</head>
+<body>
+    <!-- Header -->
+    <header class="main-header">
+        <div class="header-top">
+            <div class="logo">
+                <i class="fas fa-utensils"></i>
+                Restaurant M&S
+            </div>
+            
+            <div class="user-actions">
+                <div class="location-info" id="locationInfo" onclick="openLocationModal()">
+                    <i class="fas fa-map-marker-alt location-icon"></i>
+                    <span id="currentLocation">Tunis</span>
+                </div>
+                
+                <div id="authButtons">
+                    <button class="user-btn" onclick="openLoginModal()">
+                        <i class="fas fa-user"></i>
+                        Créer un compte
+                    </button>
+                </div>
+                
+                <div id="userProfile" style="display: none;">
+                    <div class="user-info">
+                        <div class="user-avatar" id="userAvatar">U</div>
+                        <div>
+                            <div id="userName">Utilisateur</div>
+                            <div style="font-size: 12px; color: #666;" id="userPoints">0 points</div>
+                        </div>
+                        <button class="user-btn" onclick="logout()" style="padding: 5px 10px; font-size: 12px;">
+                            <i class="fas fa-sign-out-alt"></i>
+                        </button>
+                    </div>
+                </div>
+                
+                <button class="user-btn" onclick="openAdminPanel()" id="adminBtn" style="display: none;">
+                    <i class="fas fa-cog"></i>
+                    Admin
+                </button>
+            </div>
+        </div>
+        
+        <div class="countdown-banner">
+            ⚡ <span id="bannerText">OFFRE DU JOUR: -15% sur les plats du jour!</span>
+            <span class="countdown-timer" id="countdownTimer">23:59:59</span>
+        </div>
+        
+        <div class="main-nav">
+            <div class="nav-item active" onclick="filterMenu('all')">Tous les plats</div>
+            <div class="nav-item" onclick="filterMenu('entrees')">Entrées</div>
+            <div class="nav-item" onclick="filterMenu('pates')">Pâtes</div>
+            <div class="nav-item" onclick="filterMenu('pizzas')">Pizzas</div>
+            <div class="nav-item" onclick="filterMenu('plats')">Plats principaux</div>
+            <div class="nav-item" onclick="filterMenu('tapas')">Tapas</div>
+            <div class="nav-item" onclick="filterMenu('desserts')">Desserts</div>
+            <div class="nav-item" onclick="filterMenu('boissons')">Boissons</div>
+        </div>
+    </header>
+
+    <!-- Free Shipping Progress -->
+    <div class="shipping-progress">
+        <div class="shipping-icon">🚚</div>
+        <div class="shipping-content">
+            <div class="shipping-text" id="shippingText">Ajoutez 40 DT pour la livraison gratuite!</div>
+            <div class="progress-bar-container">
+                <div class="progress-bar-fill" id="progressBar" style="width: 40%"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Social Proof Notification -->
+    <div class="notification-popup" id="notification">
+        <button class="close-btn" onclick="hideNotification()">&times;</button>
+        <div class="notification-icon" id="notifIcon">🎁</div>
+        <div class="notification-content">
+            <p class="notification-title" id="notifTitle">Félicitations!</p>
+            <p class="notification-message" id="notifMessage">Quelqu'un vient de gagner!</p>
+            <p class="notification-time" id="notifTime">À l'instant</p>
+        </div>
+    </div>
+
+    <!-- Stock Alert -->
+    <div class="stock-alert" id="stockAlert">
+        <p class="stock-alert-title">⚠️ Stock Limité!</p>
+        <p class="stock-alert-text">Plus que <span class="stock-number" id="stockNumber">3</span> articles disponibles!</p>
+    </div>
+
+    <!-- Floating Cart -->
+    <div class="floating-cart" onclick="openCart()">
+        <i class="fas fa-shopping-cart"></i>
+        <div class="cart-badge" id="cartBadge">0</div>
+    </div>
+
+    <!-- Cart Modal -->
+    <div class="cart-modal" id="cartModal">
+        <div class="cart-modal-header">
+            <h3><i class="fas fa-shopping-cart"></i> Votre Panier</h3>
+            <button class="close-cart" onclick="closeCart()">&times;</button>
+        </div>
+        <div class="cart-modal-body" id="cartBody"></div>
+        <div class="cart-total">
+            <div class="cart-total-row">
+                <span>Sous-total:</span>
+                <span id="cartSubtotal">0.00 DT</span>
+            </div>
+            <div class="cart-total-row">
+                <span>Livraison:</span>
+                <span id="cartShipping">0.00 DT</span>
+            </div>
+            <div class="cart-total-row">
+                <span>Total:</span>
+                <span class="cart-total-amount" id="cartTotal">0.00 DT</span>
+            </div>
+            <button class="checkout-btn" onclick="openPayment()">Commander</button>
+        </div>
+    </div>
+
+    <!-- Login/Register Modal -->
+    <div class="modal-overlay" id="authModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 id="authModalTitle">Créer un compte</h2>
+                <button class="close-modal" onclick="closeAuthModal()">&times;</button>
+            </div>
+            <div class="modal-body" id="authModalBody"></div>
+        </div>
+    </div>
+
+    <!-- Location Modal with Google Maps -->
+    <div class="modal-overlay" id="locationModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2><i class="fas fa-map-marker-alt"></i> Votre localisation</h2>
+                <button class="close-modal" onclick="closeLocationModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="map-controls">
+                    <button class="map-btn active" onclick="setMapType('roadmap')">
+                        <i class="fas fa-map"></i> Carte
+                    </button>
+                    <button class="map-btn" onclick="setMapType('satellite')">
+                        <i class="fas fa-satellite"></i> Satellite
+                    </button>
+                    <button class="map-btn" onclick="getCurrentLocation()">
+                        <i class="fas fa-location-arrow"></i> Ma position
+                    </button>
+                </div>
+                
+                <div class="address-search">
+                    <i class="fas fa-search"></i>
+                    <input type="text" id="addressInput" placeholder="Rechercher une adresse..." onkeyup="searchAddress(event)">
+                </div>
+                
+                <button class="current-location-btn" onclick="getCurrentLocation()">
+                    <i class="fas fa-crosshairs"></i> Utiliser ma position actuelle
+                </button>
+                
+                <div class="map-container">
+                    <div id="map"></div>
+                </div>
+                
+                <div class="form-group">
+                    <label><i class="fas fa-city"></i> Sélectionnez votre ville</label>
+                    <select id="citySelect" onchange="selectCity()">
+                        <option value="Tunis">Tunis Centre</option>
+                        <option value="Ariana">Ariana</option>
+                        <option value="La Marsa">La Marsa</option>
+                        <option value="Sidi Bou Said">Sidi Bou Said</option>
+                        <option value="Carthage">Carthage</option>
+                        <option value="Le Bardo">Le Bardo</option>
+                        <option value="La Goulette">La Goulette</option>
+                        <option value="El Menzah">El Menzah</option>
+                        <option value="Ennasr">Ennasr</option>
+                        <option value="El Manar">El Manar</option>
+                    </select>
+                </div>
+                
+                <div class="form-group">
+                    <label><i class="fas fa-home"></i> Adresse détaillée</label>
+                    <textarea id="detailedAddress" rows="3" placeholder="Rue, immeuble, étage, etc."></textarea>
+                </div>
+                
+                <div class="form-row">
+                    <div class="form-group">
+                        <label><i class="fas fa-user"></i> Nom</label>
+                        <input type="text" id="deliveryName" placeholder="Votre nom">
+                    </div>
+                    <div class="form-group">
+                        <label><i class="fas fa-phone"></i> Téléphone</label>
+                        <input type="tel" id="deliveryPhone" placeholder="+216 XX XXX XXX">
+                    </div>
+                </div>
+                
+                <div class="form-group">
+                    <label><i class="fas fa-sticky-note"></i> Instructions de livraison (optionnel)</label>
+                    <textarea id="deliveryInstructions" rows="2" placeholder="Porte, étage, code, etc."></textarea>
+                </div>
+                
+                <button class="form-btn" onclick="saveLocation()">
+                    <i class="fas fa-save"></i> Enregistrer la localisation
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Payment Modal -->
+    <div class="modal-overlay" id="paymentModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2><i class="fas fa-credit-card"></i> Paiement Sécurisé</h2>
+                <button class="close-modal" onclick="closePayment()">&times;</button>
+            </div>
+            <div class="modal-body" id="paymentBody"></div>
+        </div>
+    </div>
+
+    <!-- Order Tracking Modal -->
+    <div class="modal-overlay" id="trackingModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2><i class="fas fa-truck"></i> Suivi de Commande</h2>
+                <button class="close-modal" onclick="closeTracking()">&times;</button>
+            </div>
+            <div class="modal-body" id="trackingBody"></div>
+        </div>
+    </div>
+
+    <!-- Exit Intent Popup -->
+    <div class="exit-popup-overlay" id="exitPopup">
+        <div class="exit-popup">
+            <button class="exit-popup-close" onclick="closeExitPopup()">&times;</button>
+            <div class="exit-popup-icon"><i class="fas fa-gift"></i></div>
+            <h2>Attendez! Ne Partez Pas!</h2>
+            <p>Profitez d'une réduction exclusive pour votre première commande</p>
+            <div class="exit-popup-discount">-15% CODE: BIENVENUE15</div>
+            <button class="exit-popup-btn" onclick="closeExitPopup()">J'en Profite!</button>
+        </div>
+    </div>
+
+    <!-- Loyalty Banner -->
+    <div class="loyalty-banner">
+        <i class="fas fa-crown"></i> Gagnez <span class="loyalty-points">50 points</span> avec chaque commande! Programme Fidélité Actif
+    </div>
+
+    <!-- Main Content -->
+    <div class="demo-container" id="mainContent">
+        <h1><i class="fas fa-utensils"></i> Menu Restaurant</h1>
+        <p class="subtitle">Commandez en ligne - Livraison gratuite dans tout le Grand Tunis</p>
+
+        <!-- Products Grid -->
+        <div class="product-grid" id="productGrid"></div>
+    </div>
+
+    <!-- Admin Panel -->
+    <div class="admin-container" id="adminPanel" style="display: none;">
+        <h1><i class="fas fa-cog"></i> Tableau de Bord Admin</h1>
+        <p class="subtitle">Gestion des commandes et des utilisateurs</p>
+        
+        <div class="admin-stats">
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fas fa-shopping-cart"></i></div>
+                <div class="stat-value" id="statOrders">0</div>
+                <div class="stat-label">Commandes aujourd'hui</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fas fa-users"></i></div>
+                <div class="stat-value" id="statUsers">0</div>
+                <div class="stat-label">Utilisateurs inscrits</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fas fa-money-bill-wave"></i></div>
+                <div class="stat-value" id="statRevenue">0 DT</div>
+                <div class="stat-label">Chiffre d'affaires</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-icon"><i class="fas fa-star"></i></div>
+                <div class="stat-value" id="statRating">4.8</div>
+                <div class="stat-label">Note moyenne</div>
+            </div>
+        </div>
+        
+        <h2 style="margin: 40px 0 20px 0;"><i class="fas fa-clipboard-list"></i> Dernières commandes</h2>
+        <div class="admin-table">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ID Commande</th>
+                        <th>Client</th>
+                        <th>Montant</th>
+                        <th>Statut</th>
+                        <th>Date</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="ordersTable"></tbody>
+            </table>
+        </div>
+        
+        <div style="text-align: center; margin-top: 40px;">
+            <button class="form-btn" onclick="showMainContent()" style="width: auto; padding: 10px 30px;">
+                <i class="fas fa-arrow-left"></i> Retour au menu
+            </button>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="js/config.js"></script>
+    <script src="js/data.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/cart.js"></script>
+    <script src="js/location.js"></script>
+    <script src="js/payment.js"></script>
+    <script src="js/tracking.js"></script>
+    <script src="js/notifications.js"></script>
+    <script src="js/admin.js"></script>
+    <script src="js/main.js"></script>
+</body>
+</html>

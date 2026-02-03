@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interface Chef - Restaurant M&S</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body>
+    <div class="chef-container">
+        <h1><i class="fas fa-hat-chef"></i> Interface Chef</h1>
+        <p class="subtitle">Gestion des commandes en cuisine</p>
+        
+        <div class="pending-orders" id="pendingOrders">
+            <!-- Les commandes seront affichées ici -->
+        </div>
+        
+        <button onclick="window.location.href='../index.html'" class="form-btn" style="width: auto; margin-top: 20px;">
+            <i class="fas fa-arrow-left"></i> Retour au menu
+        </button>
+    </div>
+    
+    <script src="../js/config.js"></script>
+    <script src="../js/data.js"></script>
+    <script>
+        // Charger et afficher les commandes
+        function loadChefOrders() {
+            const orders = Storage.get(APP_CONFIG.storageKeys.ORDERS, []);
+            const pendingOrders = orders.filter(o => 
+                ['PENDING', 'ACCEPTED', 'PREPARING'].includes(o.status)
+            );
+            
+            const container = document.getElementById('pendingOrders');
+            
+            if (pendingOrders.length === 0) {
+                container.innerHTML = `
+                    <div style="text-align: center; padding: 40px; color: #666;">
+                        <i class="fas fa-inbox" style="font-size: 60px; margin-bottom: 20px;"></i>
+                        <p>Aucune commande en attente</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            container.innerHTML = pendingOrders.map(order => `
+                <div class="order-card">
+                    <div class="order-card-header">
+                        <div>
+                            <div class="order-id">${order.id}</div>
+                            <div class="order-time">${Utils.formatDate(order.date)}</div>
+                        </div>
+                        <div style="text-align: right;">
+                            <strong>${Utils.formatPrice(order.total)}</strong>
+                            <div style="font-size: 12px; color: #666;">${order.paymentMethod}</div>
+                        </div>
+                    </div>
+                    <div class="order-card-body">
+                        <strong>Client:</strong> ${order.userName}<br>
+                        <strong>Adresse:</strong> ${order.location.address}, ${order.location.city}<br>
+                        <strong>Téléphone:</strong> ${order.location.deliveryPhone}
+                        <ul class="order-item-list">
+                            ${order.items.map(item => `
+                                <li>${item.icon} ${item.name} x${item.quantity}</li>
+                            `).join('')}
+                        </ul>
+                        ${order.location.instructions ? `<p><i class="fas fa-sticky-note"></i> ${order.location.instructions}</p>` : ''}
+                    </div>
+                    <div class="order-card-footer">
+                        ${order.status === 'PENDING' ? `
+                            <button class="order-action-btn accept" onclick="updateStatus('${order.id}', 'ACCEPTED')">
+                                <i class="fas fa-check"></i> Accepter
+                            </button>
+                            <button class="order-action-btn reject" onclick="updateStatus('${order.id}', 'CANCELLED')">
+                                <i class="fas fa-times"></i> Refuser
+                            </button>
+                        ` : order.status === 'ACCEPTED' ? `
+                            <button class="order-action-btn accept" onclick="updateStatus('${order.id}', 'PREPARING')" style="width: 100%;">
+                                <i class="fas fa-fire"></i> Commencer la préparation
+                            </button>
+                        ` : `
+                            <button class="order-action-btn accept" onclick="updateStatus('${order.id}', 'READY')" style="width: 100%;">
+                                <i class="fas fa-check-circle"></i> Marquer comme prêt
+                            </button>
+                        `}
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        function updateStatus(orderId, newStatus) {
+            const orders = Storage.get(APP_CONFIG.storageKeys.ORDERS, []);
+            const orderIndex = orders.findIndex(o => o.id === orderId);
+            
+            if (orderIndex !== -1) {
+                orders[orderIndex].status = newStatus;
+                orders[orderIndex].statusHistory = orders[orderIndex].statusHistory || [];
+                orders[orderIndex].statusHistory.push({
+                    status: newStatus,
+                    timestamp: new Date().toISOString(),
+                    message: APP_CONFIG.orderStatuses[newStatus]
+                });
+                
+                Storage.set(APP_CONFIG.storageKeys.ORDERS, orders);
+                loadChefOrders();
+                
+                const messages = {
+                    'ACCEPTED': 'Commande acceptée',
+                    'PREPARING': 'Préparation commencée',
+                    'READY': 'Commande prête',
+                    'CANCELLED': 'Commande refusée'
+                };
+                
+                alert(`✓ ${messages[newStatus]}`);
+            }
+        }
+        
+        // Charger au démarrage
+        loadChefOrders();
+        
+        // Rafraîchir toutes les 30 secondes
+        setInterval(loadChefOrders, 30000);
+    </script>
+</body>
+</html>
+EOFILE
+mkdir -p /mnt/user-data/outputs/restaurant-ms/pages
+cat > /mnt/user-data/outputs/restaurant-ms/pages/delivery.html << 'EOFILE'
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Interface Livreur - Restaurant M&S</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/admin.css">
+</head>
+<body>
+    <div class="delivery-container">
+        <h1><i class="fas fa-shipping-fast"></i> Interface Livreur</h1>
+        <p class="subtitle">Gestion des livraisons</p>
+        
+        <div id="deliveryOrders">
+            <!-- Les commandes seront affichées ici -->
+        </div>
+        
+        <button onclick="window.location.href='../index.html'" class="form-btn" style="width: auto; margin-top: 20px;">
+            <i class="fas fa-arrow-left"></i> Retour au menu
+        </button>
+    </div>
+    
+    <script src="../js/config.js"></script>
+    <script src="../js/data.js"></script>
+    <script>
+        function loadDeliveryOrders() {
+            const orders = Storage.get(APP_CONFIG.storageKeys.ORDERS, []);
+            const deliveryOrders = orders.filter(o => 
+                ['READY', 'DELIVERING'].includes(o.status)
+            );
+            
+            const container = document.getElementById('deliveryOrders');
+            
+            if (deliveryOrders.length === 0) {
+                container.innerHTML = `
+                    <div style="text-align: center; padding: 40px; color: #666;">
+                        <i class="fas fa-inbox" style="font-size: 60px; margin-bottom: 20px;"></i>
+                        <p>Aucune commande à livrer</p>
+                    </div>
+                `;
+                return;
+            }
+            
+            container.innerHTML = deliveryOrders.map(order => `
+                <div class="delivery-order">
+                    <h3><i class="fas fa-box"></i> Commande ${order.id}</h3>
+                    <p><strong>Client:</strong> ${order.userName}</p>
+                    <p><strong>Téléphone:</strong> ${order.location.deliveryPhone}</p>
+                    <p><strong>Adresse:</strong> ${order.location.address}, ${order.location.city}</p>
+                    <p><strong>Montant:</strong> ${Utils.formatPrice(order.total)} (${order.paymentMethod})</p>
+                    <p><strong>Articles:</strong></p>
+                    <ul>
+                        ${order.items.map(item => `<li>${item.name} x${item.quantity}</li>`).join('')}
+                    </ul>
+                    ${order.location.instructions ? `<p><i class="fas fa-info-circle"></i> ${order.location.instructions}</p>` : ''}
+                    
+                    ${order.status === 'READY' ? `
+                        <button class="delivery-status-btn" onclick="updateDeliveryStatus('${order.id}', 'DELIVERING')">
+                            <i class="fas fa-shipping-fast"></i> Commencer la livraison
+                        </button>
+                    ` : `
+                        <button class="delivery-status-btn" onclick="updateDeliveryStatus('${order.id}', 'DELIVERED')" style="background: linear-gradient(135deg, #4CAF50 0%, #2E7D32 100%);">
+                            <i class="fas fa-check-circle"></i> Marquer comme livrée
+                        </button>
+                    `}
+                </div>
+            `).join('');
+        }
+        
+        function updateDeliveryStatus(orderId, newStatus) {
+            const orders = Storage.get(APP_CONFIG.storageKeys.ORDERS, []);
+            const orderIndex = orders.findIndex(o => o.id === orderId);
+            
+            if (orderIndex !== -1) {
+                orders[orderIndex].status = newStatus;
+                orders[orderIndex].statusHistory = orders[orderIndex].statusHistory || [];
+                orders[orderIndex].statusHistory.push({
+                    status: newStatus,
+                    timestamp: new Date().toISOString(),
+                    message: APP_CONFIG.orderStatuses[newStatus]
+                });
+                
+                Storage.set(APP_CONFIG.storageKeys.ORDERS, orders);
+                loadDeliveryOrders();
+                
+                const messages = {
+                    'DELIVERING': 'Livraison commencée',
+                    'DELIVERED': 'Commande livrée avec succès'
+                };
+                
+                alert(`✓ ${messages[newStatus]}`);
+            }
+        }
+        
+        loadDeliveryOrders();
+        setInterval(loadDeliveryOrders, 30000);
+    </script>
+</body>
+</html>
